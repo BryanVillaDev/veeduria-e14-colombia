@@ -1,0 +1,25 @@
+# === Datos pesados / privados — NO publicar ===
+actas/
+actas_2v/
+dept/
+demo/
+skew/
+poc/
+data/
+
+# Archivos grandes / capturas
+*.har
+*.pdf
+*.png
+*.jpg
+
+# Python
+__pycache__/
+*.pyc
+
+# Local
+*.log
+.DS_Store
+
+# Sí publicar el zip de la extensión (no ignorar)
+!veeduria-e14-extension.zip

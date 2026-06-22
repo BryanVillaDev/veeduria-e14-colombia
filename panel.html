@@ -1,0 +1,204 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Panel de Auditoría — Escrutinio Presidencial 2026</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<style>
+  :root{--bg:#0d1117;--card:#161b22;--bd:#30363d;--fg:#e6edf3;--mut:#8b949e;--acc:#2f81f7;--ok:#3fb950;--warn:#d29922;--bad:#f85149}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--fg);font:14px/1.5 system-ui,Segoe UI,Roboto,sans-serif}
+  header{padding:16px 24px;border-bottom:1px solid var(--bd)}
+  .topline{display:flex;align-items:baseline;gap:16px;flex-wrap:wrap}
+  header h1{font-size:18px;margin:0}
+  header .sub{color:var(--mut);font-size:12px}
+  .tabs{margin-top:12px;display:flex;gap:8px}
+  .tab{background:var(--card);border:1px solid var(--bd);color:var(--fg);padding:8px 16px;border-radius:8px 8px 0 0;cursor:pointer;font-weight:600}
+  .tab.active{background:var(--acc);border-color:var(--acc);color:#fff}
+  .wrap{padding:20px 24px;max-width:1400px;margin:0 auto}
+  .pane{display:none}.pane.active{display:block}
+  .grid{display:grid;gap:14px}
+  .kpis{grid-template-columns:repeat(auto-fit,minmax(160px,1fr));margin-bottom:18px}
+  .card{background:var(--card);border:1px solid var(--bd);border-radius:10px;padding:14px 16px}
+  .kpi .v{font-size:24px;font-weight:700}
+  .kpi .l{color:var(--mut);font-size:12px;text-transform:uppercase;letter-spacing:.04em}
+  .cols{grid-template-columns:1.2fr 1fr}
+  @media(max-width:900px){.cols{grid-template-columns:1fr}}
+  h2{font-size:14px;margin:0 0 12px}
+  table{width:100%;border-collapse:collapse;font-size:13px}
+  th,td{text-align:right;padding:6px 8px;border-bottom:1px solid var(--bd)}
+  th:first-child,td:first-child{text-align:left}
+  th{color:var(--mut);font-weight:600}
+  tr:hover td{background:#1b2230}
+  .pill{padding:2px 8px;border-radius:20px;font-size:11px;font-weight:600}
+  .pill.ok{background:rgba(63,185,80,.15);color:var(--ok)}
+  .pill.warn{background:rgba(210,153,34,.15);color:var(--warn)}
+  .pill.bad{background:rgba(248,81,73,.15);color:var(--bad)}
+  select{background:var(--card);color:var(--fg);border:1px solid var(--bd);border-radius:6px;padding:6px 10px}
+  button.act{background:var(--acc);color:#fff;border:0;border-radius:6px;padding:5px 12px;cursor:pointer;font-weight:600;font-size:12px}
+  .muted{color:var(--mut)}.note{font-size:12px;color:var(--mut);margin-top:6px}.section{margin-top:22px}
+  #modal{position:fixed;inset:0;background:rgba(0,0,0,.8);display:none;align-items:center;justify-content:center;z-index:99}
+  #modal .box{background:var(--card);border:1px solid var(--bd);border-radius:12px;padding:16px;max-width:90vw;max-height:90vh;overflow:auto;text-align:center}
+  #modal img{max-width:80vw;background:#fff;border-radius:6px}
+  #modal .x{float:right;cursor:pointer;color:var(--mut);font-size:20px}
+  .big{font-size:22px;font-weight:700}
+</style>
+</head>
+<body>
+<header>
+  <div class="topline">
+    <h1>⚖️ Panel de Auditoría — Escrutinio Presidencial 2026</h1>
+    <span class="sub" id="snap">cargando…</span>
+    <span class="sub" id="status"></span>
+  </div>
+  <div class="tabs">
+    <div class="tab active" id="t1" onclick="showTab('boletin')">📊 Boletín oficial</div>
+    <div class="tab" id="t2" onclick="showTab('validar')">🔎 Validar E-14 ↔ Boletín</div>
+  </div>
+</header>
+
+<!-- ===================== PANE BOLETIN ===================== -->
+<div class="pane active" id="pane-boletin"><div class="wrap">
+  <div class="grid kpis" id="kpis"></div>
+  <div class="grid cols">
+    <div class="card"><h2>Votación nacional por candidato</h2><canvas id="candChart" height="260"></canvas></div>
+    <div class="card"><h2>Cuadre · Σ municipios vs nacional</h2>
+      <table id="consistency"><thead><tr><th>Renglón</th><th>Nacional</th><th>Σ Municipios</th><th>Δ</th></tr></thead><tbody></tbody></table>
+      <div class="note">Δ pequeño esperado por voto en el exterior / timing del corte.</div></div>
+  </div>
+  <div class="section card"><h2>Departamentos</h2>
+    <table id="deptTable"><thead><tr><th>Departamento</th><th>Censo</th><th>Votantes</th><th>% Part.</th><th>% Abst.</th><th>% Nulos</th><th>% Blancos</th><th>Ganador</th></tr></thead><tbody></tbody></table>
+  </div>
+  <div class="grid cols section">
+    <div class="card"><h2>🚩 Atípicos · % votos nulos <span class="muted">(censo&gt;500)</span></h2>
+      <table id="topNulos"><thead><tr><th>Municipio</th><th>Depto</th><th>Censo</th><th>% Nulos</th></tr></thead><tbody></tbody></table></div>
+    <div class="card"><h2>🚩 Atípicos · % abstención <span class="muted">(censo&gt;500)</span></h2>
+      <table id="topAbst"><thead><tr><th>Municipio</th><th>Depto</th><th>Censo</th><th>% Abst.</th></tr></thead><tbody></tbody></table></div>
+  </div>
+  <div class="section card"><h2>Detalle por departamento</h2>
+    <select id="depSel"></select>
+    <table id="muniTable" style="margin-top:12px"><thead><tr><th>Municipio</th><th>Votantes</th><th>% Abst.</th><th>% Nulos</th><th>Ganador</th></tr></thead><tbody></tbody></table>
+  </div>
+</div></div>
+
+<!-- ===================== PANE VALIDAR ===================== -->
+<div class="pane" id="pane-validar"><div class="wrap">
+  <div class="grid kpis" id="vkpis"></div>
+  <div class="card"><h2>Municipios validados (OCR de actas E-14 vs boletín oficial)</h2>
+    <table id="muniVal"><thead><tr><th>Municipio</th><th>Depto</th><th>Mesas</th><th>Σ|Δ|</th><th>Brechas</th><th>Dudosas</th><th>Estado</th><th></th></tr></thead><tbody></tbody></table>
+    <div class="note">Σ|Δ| = suma de diferencias absolutas OCR vs boletín por candidato. 0 = conciliado.</div>
+  </div>
+  <div class="grid cols section" id="detailWrap" style="display:none">
+    <div class="card"><h2 id="detTitle"></h2>
+      <table id="cruceTable"><thead><tr><th>Candidato</th><th>OCR actas</th><th>Boletín</th><th>Δ</th><th></th></tr></thead><tbody></tbody></table></div>
+    <div class="card"><h2>🔎 Mesas a revisar</h2>
+      <table id="dudTable"><thead><tr><th>Mesa</th><th>Motivo</th><th>Val. 1</th><th>Val. 2</th><th>Sugerido*</th><th></th></tr></thead><tbody></tbody></table>
+      <div class="note">Motivo "2 lecturas" = las dos lecturas independientes difieren (alta sospecha de error/celda). "Suma interna" = la suma de la mesa no cuadra (posible error de OCR de 1 dígito). *Sugerido = valor que reconcilia con el boletín. Pulsa "Ver acta" para confirmar a ojo.</div></div>
+  </div>
+  <p class="note" id="vEmpty"></p>
+</div></div>
+
+<div id="modal"><div class="box"><span class="x" onclick="closeModal()">✕</span><div id="modalCap" class="big"></div><div><img id="modalImg" src=""></div></div></div>
+
+<script>
+const CN = {1:"Cepeda",2:"C. López",3:"Botero",4:"De la Espriella",5:"Lizcano",6:"Uribe Londoño",7:"S. Macollins",8:"Barreras",9:"Caicedo",10:"Matamoros",11:"Valencia",12:"Fajardo",13:"Murillo"};
+const CANDCOLS = Object.keys(CN).map(i=>`cand_${i}`).join(",");
+async function q(sql){
+  const r = await fetch('/q',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({sql})});
+  const j = await r.json(); if(j.error) throw new Error(j.error); return j.data;
+}
+const fmt = n => (n==null?'—':Number(n).toLocaleString('es-CO'));
+const pct = (a,b) => b? (100*a/b) : 0;
+const pctTxt = (a,b) => b? (100*a/b).toFixed(2)+'%' : '—';
+function winner(row){let best=-1,bi=0;for(let i=1;i<=13;i++){const v=+row['cand_'+i];if(v>best){best=v;bi=i;}}return CN[bi];}
+function showTab(t){
+  document.getElementById('pane-boletin').classList.toggle('active',t==='boletin');
+  document.getElementById('pane-validar').classList.toggle('active',t==='validar');
+  document.getElementById('t1').classList.toggle('active',t==='boletin');
+  document.getElementById('t2').classList.toggle('active',t==='validar');
+  if(t==='validar' && !window.__valLoaded){window.__valLoaded=true;loadValidar();}
+}
+function openModal(src,cap){document.getElementById('modalImg').src=src;document.getElementById('modalCap').textContent=cap;document.getElementById('modal').style.display='flex';}
+function closeModal(){document.getElementById('modal').style.display='none';document.getElementById('modalImg').src='';}
+
+async function loadBoletin(){
+  const nat = (await q(`SELECT * FROM escrutinio.boletin WHERE level=1`))[0];
+  const md = nat.mdhm||'';
+  document.getElementById('snap').textContent = md? `Corte: ${md.slice(0,2)}/${md.slice(2,4)} ${md.slice(4,6)}:${md.slice(6,8)}` : '';
+  const kpis = [
+    ['Mesas escrutadas', `${pct(nat.mesesc,nat.metota).toFixed(1)}%`, `${fmt(nat.mesesc)}/${fmt(nat.metota)}`],
+    ['Censo', fmt(nat.centota), ''],['Votantes', fmt(nat.votant), `${pct(nat.votant,nat.centota).toFixed(2)}% part.`],
+    ['Abstención', `${pct(nat.absten,nat.centota).toFixed(2)}%`, fmt(nat.absten)],
+    ['Nulos', `${pct(nat.votnul,nat.votval).toFixed(2)}%`, fmt(nat.votnul)],
+    ['Blancos', `${pct(nat.votblan,nat.votval).toFixed(2)}%`, fmt(nat.votblan)],
+    ['No marcados', `${pct(nat.votnma,nat.votval).toFixed(2)}%`, fmt(nat.votnma)],
+  ];
+  document.getElementById('kpis').innerHTML = kpis.map(k=>`<div class="card kpi"><div class="l">${k[0]}</div><div class="v">${k[1]}</div><div class="note">${k[2]}</div></div>`).join('');
+  const cand = Object.keys(CN).map(i=>({n:CN[i], v:+nat['cand_'+i]})).sort((a,b)=>b.v-a.v);
+  new Chart(document.getElementById('candChart'),{type:'bar',data:{labels:cand.map(c=>c.n),datasets:[{data:cand.map(c=>c.v),backgroundColor:'#2f81f7'}]},options:{indexAxis:'y',plugins:{legend:{display:false}},scales:{x:{ticks:{color:'#8b949e'},grid:{color:'#21262d'}},y:{ticks:{color:'#e6edf3'},grid:{display:false}}}}});
+  const muni = (await q(`SELECT ${Object.keys(CN).map(i=>`sum(cand_${i}) cand_${i}`).join(',')}, sum(votant) votant FROM escrutinio.boletin WHERE level=3`))[0];
+  const rowsC = [['Votantes', nat.votant, muni.votant]].concat(Object.keys(CN).map(i=>[CN[i], +nat['cand_'+i], +muni['cand_'+i]]));
+  document.querySelector('#consistency tbody').innerHTML = rowsC.map(r=>{const d=r[1]-r[2];const cls=Math.abs(d)>Math.max(50,r[1]*0.005)?'bad':(d!==0?'warn':'ok');return `<tr><td>${r[0]}</td><td>${fmt(r[1])}</td><td>${fmt(r[2])}</td><td><span class="pill ${cls}">${d>0?'+':''}${fmt(d)}</span></td></tr>`;}).join('');
+  const deps = await q(`SELECT co,name,centota,votant,absten,votnul,votblan,${CANDCOLS} FROM escrutinio.boletin WHERE level=2 ORDER BY votant DESC`);
+  document.querySelector('#deptTable tbody').innerHTML = deps.map(d=>`<tr><td>${d.name}</td><td>${fmt(d.centota)}</td><td>${fmt(d.votant)}</td><td>${pctTxt(d.votant,d.centota)}</td><td>${pctTxt(d.absten,d.centota)}</td><td>${pctTxt(d.votnul,d.votant)}</td><td>${pctTxt(d.votblan,d.votant)}</td><td>${winner(d)}</td></tr>`).join('');
+  const tn = await q(`SELECT name,dept,centota,round(100*votnul/nullif(votant,0),2) p FROM escrutinio.boletin WHERE level=3 AND centota>500 ORDER BY p DESC LIMIT 12`);
+  document.querySelector('#topNulos tbody').innerHTML = tn.map(r=>`<tr><td>${r.name}</td><td>${r.dept}</td><td>${fmt(r.centota)}</td><td><span class="pill ${r.p>5?'bad':r.p>3?'warn':'ok'}">${r.p}%</span></td></tr>`).join('');
+  const ta = await q(`SELECT name,dept,centota,round(100*absten/nullif(centota,0),1) p FROM escrutinio.boletin WHERE level=3 AND centota>500 ORDER BY p DESC LIMIT 12`);
+  document.querySelector('#topAbst tbody').innerHTML = ta.map(r=>`<tr><td>${r.name}</td><td>${r.dept}</td><td>${fmt(r.centota)}</td><td><span class="pill ${r.p>80?'bad':r.p>60?'warn':'ok'}">${r.p}%</span></td></tr>`).join('');
+  const sel = document.getElementById('depSel'); sel.innerHTML = deps.map(d=>`<option value="${d.co}">${d.name}</option>`).join('');
+  async function loadMuni(co){const ms=await q(`SELECT name,votant,absten,centota,votnul,${CANDCOLS} FROM escrutinio.boletin WHERE level=3 AND dept='${co}' ORDER BY votant DESC`);document.querySelector('#muniTable tbody').innerHTML=ms.map(m=>`<tr><td>${m.name}</td><td>${fmt(m.votant)}</td><td>${pctTxt(m.absten,m.centota)}</td><td>${pctTxt(m.votnul,m.votant)}</td><td>${winner(m)}</td></tr>`).join('');}
+  sel.onchange=()=>loadMuni(sel.value); if(deps.length) loadMuni(deps[0].co);
+  document.getElementById('status').textContent='● en línea';
+}
+
+async function loadValidar(){
+  let muni;
+  try { muni = await q(`SELECT boletin_co, any(dep) dep, any(muni) muni,
+      sum(if(kind='cand',abs(delta),0)) abs_delta,
+      sum(if(kind='cand' AND status='brecha',1,0)) brechas
+      FROM escrutinio.cruce GROUP BY boletin_co ORDER BY abs_delta DESC`); }
+  catch(e){ document.getElementById('vEmpty').textContent='Aún no hay municipios validados. Corre el OCR + cruce_load.py.'; return; }
+  if(!muni.length){ document.getElementById('vEmpty').textContent='Aún no hay municipios validados.'; return; }
+  const dud = await q(`SELECT boletin_co, count() c FROM escrutinio.dudosas GROUP BY boletin_co`);
+  const dudMap = Object.fromEntries(dud.map(d=>[d.boletin_co, d.c]));
+  const totMesas = await q(`SELECT b.co co, b.metota m FROM escrutinio.boletin b WHERE b.level=3 AND b.co IN (${muni.map(m=>`'${m.boletin_co}'`).join(',')})`);
+  const mesasMap = Object.fromEntries(totMesas.map(t=>[t.co,t.m]));
+  // kpis
+  const nMuni=muni.length, nConcil=muni.filter(m=>+m.abs_delta===0).length, nDud=Object.values(dudMap).reduce((a,b)=>a+ +b,0);
+  document.getElementById('vkpis').innerHTML=[
+    ['Municipios validados',nMuni,''],['Conciliados (Δ=0)',nConcil,''],
+    ['Con brecha',muni.filter(m=>+m.abs_delta>0).length,''],['Celdas dudosas',nDud,'a revisar a ojo']
+  ].map(k=>`<div class="card kpi"><div class="l">${k[0]}</div><div class="v">${k[1]}</div><div class="note">${k[2]}</div></div>`).join('');
+  // tabla municipios
+  document.querySelector('#muniVal tbody').innerHTML = muni.map(m=>{
+    const ad=+m.abs_delta, d=dudMap[m.boletin_co]||0;
+    const st = ad===0 ? '<span class="pill ok">conciliado</span>' : (d>0 ? '<span class="pill warn">dudoso</span>' : '<span class="pill bad">brecha</span>');
+    return `<tr><td>${m.muni}</td><td>${m.dep}</td><td>${fmt(mesasMap[m.boletin_co])}</td><td>${ad}</td><td>${m.brechas}</td><td>${d}</td><td>${st}</td><td><button class="act" onclick="openMuni('${m.boletin_co}','${m.muni.replace(/'/g,'')}')">Validar</button></td></tr>`;
+  }).join('');
+  document.getElementById('vEmpty').textContent='';
+  if(muni.length) openMuni(muni[0].boletin_co, muni[0].muni);
+}
+
+async function openMuni(co, nombre){
+  document.getElementById('detailWrap').style.display='grid';
+  document.getElementById('detTitle').textContent = `Cruce por candidato — ${nombre}`;
+  const cr = await q(`SELECT candidato,nombre,ocr,boletin,delta,status,kind FROM escrutinio.cruce WHERE boletin_co='${co}' ORDER BY kind='cand' DESC, boletin DESC`);
+  document.querySelector('#cruceTable tbody').innerHTML = cr.map(r=>{
+    const cls=r.delta==0?'ok':(Math.abs(r.delta)>3?'bad':'warn');
+    const ver = (r.status==='dudosa') ? '🔎' : '';
+    return `<tr><td>${r.nombre}</td><td>${fmt(r.ocr)}</td><td>${fmt(r.boletin)}</td><td><span class="pill ${cls}">${r.delta>0?'+':''}${r.delta}</span></td><td>${ver}</td></tr>`;
+  }).join('');
+  const du = await q(`SELECT mesa_id,zona,puesto,mesa,campo,nombre,lecturaA,lecturaB,sugerido,img FROM escrutinio.dudosas WHERE boletin_co='${co}' ORDER BY mesa_id`);
+  document.querySelector('#dudTable tbody').innerHTML = du.length ? du.map(r=>{
+    const sug = r.sugerido>=0 ? `<b style="color:var(--ok)">${r.sugerido}</b>` : '—';
+    const motivo = r.campo==='sumatoria' ? '<span class="pill warn">suma interna</span>' : `<span class="pill bad">2 lecturas</span> ${r.nombre}`;
+    const btn = r.img ? `<button class="act" onclick="openModal('/img?path=${encodeURIComponent(r.img)}','Mesa ${r.mesa_id} · ${r.nombre} · ${r.lecturaA} vs ${r.lecturaB} → ${r.sugerido}')">Ver acta</button>` : '';
+    return `<tr><td>P${r.puesto}·M${r.mesa}</td><td>${motivo}</td><td>${r.lecturaA}</td><td>${r.lecturaB}</td><td>${sug}</td><td>${btn}</td></tr>`;
+  }).join('') : '<tr><td colspan="6" class="muted">Sin mesas a revisar — todo conciliado ✓</td></tr>';
+}
+
+loadBoletin().catch(e=>document.getElementById('status').textContent='Error: '+e.message);
+</script>
+</body>
+</html>

@@ -1,0 +1,14 @@
+{
+  "manifest_version": 3,
+  "name": "Veeduría E-14 — Descargador ciudadano de actas",
+  "version": "1.0",
+  "description": "Descarga las actas E-14 públicas de la Registraduría a tu computador, para veeduría ciudadana. Solo lee datos públicos; sin telemetría.",
+  "content_scripts": [
+    {
+      "matches": ["*://*.registraduria.gov.co/*"],
+      "js": ["downloader.js"],
+      "world": "MAIN",
+      "run_at": "document_idle"
+    }
+  ]
+}
